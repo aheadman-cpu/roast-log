@@ -1173,7 +1173,7 @@ function renderAcct(){
     busy:['同期中', `${who} 同期しています…${n}`],
     ok:['同期済み', `${who} でログイン中。すべて同期済みです。`],
     offline:['オフライン', `${who} 通信できません。記録は端末に保存され、つながった時に同期します。${n}`],
-    error:['同期エラー', `${who} 同期できませんでした(${cloud.err})。記録はこの端末に残っています。ページを開き直しても続く場合は設定を確認してください。`],
+    error:['同期エラー', /permission-denied/.test(cloud.err) ? `${who} このアカウントには同期の権限がありません(同期は所有者専用です)。ログアウトすると、この端末だけに保存する状態に戻ります。` : `${who} 同期できませんでした(${cloud.err})。記録はこの端末に残っています。ページを開き直しても続く場合は設定を確認してください。`],
   }[st];
   chip.textContent = label; chip.dataset.s = st; chip.title = msg; $('#acctMsg').textContent = msg;
   $('#btnLogin').hidden = !!cloud.user || !cloud.fb; $('#btnLogout').hidden = !cloud.user; $('#btnGuestImport').hidden = !(cloud.user && guestItems().n);

@@ -1,10 +1,13 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // 自分の記録だけを読み書きできる。それ以外はすべて拒否
+    // 所有者のアカウントだけが、自分の記録を読み書きできる。それ以外はすべて拒否
     match /users/{uid}/{kind}/{id} {
       function mine() {
-        return request.auth != null && request.auth.uid == uid && kind in ['roasts', 'presets'];
+        return request.auth != null
+          && request.auth.uid == '9MISnzYWCHTuzt155BZ5x9r8Omn2'
+          && request.auth.uid == uid
+          && kind in ['roasts', 'presets'];
       }
       function valid() {
         let d = request.resource.data;
