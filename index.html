@@ -183,6 +183,12 @@ table{font-size:12px}th,td{padding:2px 6px}th{font-size:11px}
   .phasebar .line{flex-wrap:wrap}.phasebar .segs{flex-basis:100%}
   header h1{white-space:nowrap}nav{gap:2px}nav button{padding:4px 8px;white-space:nowrap}
 }
+#acctChip{background:transparent;border:1px solid #6b5546;color:#d9cbbd;border-radius:99px;padding:3px 10px;font-size:12px;white-space:nowrap}
+#acctChip::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#9a8a7e;margin-right:5px}
+#acctChip[data-s=ok]::before{background:#6fbf7e}#acctChip[data-s=busy]::before,#acctChip[data-s=offline]::before{background:#e0b04a}#acctChip[data-s=error]::before{background:#e5705a}
+[hidden]{display:none!important}
+@media(max-width:720px){header{gap:6px;padding:5px 8px}#acctChip{padding:3px 7px}}
+@media(max-width:430px){header h1 .ico{display:none}header h1{font-size:13px;letter-spacing:0}nav button{padding:4px 6px;font-size:12px}#acctChip{font-size:11px}}
 /* タッチ端末: 押しやすさと入力時の自動ズーム防止を優先 */
 @media(pointer:coarse){input,select,textarea{font-size:16px}.btn:not(.small),.evbtns button{min-height:42px}.btn.small{min-height:30px}}
 @media print{.logtable,.dgrid .logtable{max-height:none;overflow:visible}header,.noprint{display:none!important}body{background:#fff}.card{break-inside:avoid}}
@@ -190,12 +196,13 @@ table{font-size:12px}th,td{padding:2px 6px}th{font-size:11px}
 </head>
 <body>
 <header>
-  <h1>☕ 焙煎ログ</h1>
+  <h1><span class="ico">☕ </span>焙煎ログ</h1>
   <nav>
     <button data-view="roast" class="active">焙煎記録</button>
     <button data-view="history">履歴</button>
     <button data-view="data">データ管理</button>
   </nav>
+  <button id="acctChip" hidden></button>
 </header>
 
 <main>
@@ -339,9 +346,18 @@ table{font-size:12px}th,td{padding:2px 6px}th{font-size:11px}
 
 <!-- ============ データ管理 ============ -->
 <section id="view-data" class="view dataview">
+  <div class="card" id="acctCard" hidden>
+    <h2>アカウントと同期</h2>
+    <p id="acctMsg" role="status"></p>
+    <div class="row">
+      <button class="btn primary" id="btnLogin">Googleでログイン</button>
+      <button class="btn" id="btnGuestImport">ログイン前の記録を取り込む</button>
+      <button class="btn" id="btnLogout">ログアウト</button>
+    </div>
+  </div>
   <div class="card">
     <h2>バックアップ</h2>
-    <p class="muted">記録はこのブラウザ内に保存されています。ブラウザのデータ削除や別の端末に移る時に備えて、定期的にバックアップしてください。</p>
+    <p class="muted" id="backupMsg">記録はこのブラウザ内に保存されています。ブラウザのデータ削除や別の端末に移る時に備えて、定期的にバックアップしてください。</p>
     <div class="row">
       <button class="btn primary" id="btnExport">JSONで書き出し(バックアップ)</button>
       <label class="btn">JSONを読み込み(復元・統合)<input type="file" id="fileImport" accept="application/json,.json" hidden></label>
@@ -364,6 +380,15 @@ table{font-size:12px}th,td{padding:2px 6px}th{font-size:11px}
 'use strict';
 // ---------- 定数 ----------
 const LS_PRESETS = 'roastlog.presets.v1', LS_ROASTS = 'roastlog.roasts.v1', LS_DRAFT = 'roastlog.draft.v1';
+const LS_TOMBS = 'roastlog.tombs.v1', LS_UID = 'roastlog.uid';
+// Firebaseのウェブアプリ設定(公開してよい接続情報。記録は firestore.rules で保護)。null にすると端末内保存だけになる
+const FIREBASE_CONFIG = {
+  apiKey:'AIzaSyD-UHq-kV9Y2F4dqLHKnTHOvzXRK-39DKs',
+  authDomain:'roast-log-7721d.firebaseapp.com',
+  projectId:'roast-log-7721d',
+  appId:'1:565454644763:web:8c894c6d937c8ab739fabe',
+};
+const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
 const EV = {
   charge:{label:'投入', color:'#555'},
   tp:{label:'中点', sub:'最低温度', color:'#7a6a5e'},
@@ -406,7 +431,7 @@ const parseTime = str => {
 };
 const getPath = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
 const setPath = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); ks.reduce((a, k) => a[k] ??= {}, o)[last] = v; };
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const stars = n => n ? '★'.repeat(n) + '<span style="color:#ddd">' + '★'.repeat(5-n) + '</span>' : '';
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1800); }
 function download(name, text, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
@@ -416,13 +441,46 @@ function download(name, text, type){ const a = document.createElement('a'); a.hr
 const store = (() => {
   try { localStorage.setItem('__t', '1'); localStorage.removeItem('__t'); return localStorage; }
   catch { const m = {}; setTimeout(() => toast('⚠ この環境では保存できません。ブラウザで直接開いてください'), 500);
-    return {getItem:k => m[k] ?? null, setItem:(k, v) => { m[k] = v; }}; }
+    return {getItem:k => m[k] ?? null, setItem:(k, v) => { m[k] = v; }, removeItem:k => { delete m[k]; }}; }
 })();
-let roasts = JSON.parse(store.getItem(LS_ROASTS) || '[]');
+// 記録とマイプリセットはアカウントごとに分けて端末に保存する。下書きは端末に1つで、同期しない
+let uid = store.getItem(LS_UID) || null;
+const LS_KIND = {roasts:LS_ROASTS, presets:LS_PRESETS};
+const keyFor = (k, u = uid) => u ? k.replace('roastlog.', `roastlog.${u}.`) : k;
+const readList = (kind, u = uid) => JSON.parse(store.getItem(keyFor(LS_KIND[kind], u)) || '[]');
+let roasts, presets, tombs, base; // tombs: 削除した記録のid→時刻、base: 最後に保存した内容(変更検出用)
+const stampOf = r => r.updatedAt || r.savedAt || 1;
+const bare = r => { const {updatedAt, ...x} = r; return JSON.stringify(x); };
+const listOf = kind => kind === 'roasts' ? roasts : presets;
+const setList = (kind, v) => { if (kind === 'roasts') roasts = v; else presets = v; };
+function loadLocal(){
+  roasts = readList('roasts'); presets = readList('presets');
+  tombs = JSON.parse(store.getItem(keyFor(LS_TOMBS)) || '{"roasts":{},"presets":{}}');
+  base = {roasts:new Map(), presets:new Map()};
+  ['roasts', 'presets'].forEach(k => listOf(k).forEach(r => base[k].set(r.id, {j:bare(r), u:stampOf(r)})));
+}
+function persist(kind){
+  store.setItem(keyFor(LS_KIND[kind]), JSON.stringify(listOf(kind)));
+  if (uid) store.setItem(keyFor(LS_TOMBS), JSON.stringify(tombs));
+}
+// 変わった項目だけ更新時刻を付けて端末に保存し、ログイン中ならクラウドにも送る
+function commit(kind){
+  const seen = new Set(), changed = [], now = Date.now(), b = base[kind];
+  listOf(kind).forEach(r => {
+    seen.add(r.id); const j = bare(r), old = b.get(r.id); if (old?.j === j) return;
+    r.updatedAt = Math.max(now, (old?.u || 0) + 1, (tombs[kind][r.id] || 0) + 1);
+    b.set(r.id, {j, u:r.updatedAt}); delete tombs[kind][r.id]; changed.push(r.id);
+  });
+  [...b.keys()].filter(id => !seen.has(id)).forEach(id => {
+    if (uid) tombs[kind][id] = Math.max(now, b.get(id).u + 1);
+    b.delete(id); changed.push(id);
+  });
+  persist(kind); changed.forEach(id => pushDoc(kind, id));
+}
+loadLocal();
 let draft = JSON.parse(store.getItem(LS_DRAFT) || 'null') || newDraft();
 draft.settings.phases ??= emptyPhases();
-let presets = JSON.parse(store.getItem(LS_PRESETS) || '[]');
-const savePresets = () => store.setItem(LS_PRESETS, JSON.stringify(presets));
+const savePresets = () => commit('presets');
 
 // 3フェーズがすべて入力済みなら {phases, total(秒)}、なければ null
 function plan(r){
@@ -457,7 +515,7 @@ function newDraft(base){
     basedOn: base ? base.id : null,
   };
 }
-const saveRoasts = () => store.setItem(LS_ROASTS, JSON.stringify(roasts));
+const saveRoasts = () => commit('roasts');
 const saveDraft = () => store.setItem(LS_DRAFT, JSON.stringify(draft));
 const draftHasData = () => draft.log.length || draft.events.length || draft.bean.name;
 
@@ -640,7 +698,7 @@ $('#btnSavePreset').onclick = () => {
   const old = presets.find(p => p.name === name);
   if (old && !confirm(`「${name}」を上書きしますか?`)) return;
   const phases = ps.map(p => ({temp:num(p.temp), min:num(p.min)}));
-  if (old) old.phases = phases; else presets.push({id:uid(), name, phases});
+  if (old) old.phases = phases; else presets.push({id:newId(), name, phases});
   draft.settings.program = name; savePresets(); saveDraft(); renderRoast(); toast(`「${name}」を保存しました`);
 };
 
@@ -667,6 +725,12 @@ function updatePhase(e){
   $('#phaseSegs').innerHTML = pl.phases.map((p, k) => `<div class="seg" style="flex:${p.min}"><i style="width:${Math.max(0, Math.min(1, ((e ?? 0) - p.from) / (p.to - p.from))) * 100}%"></i><span>${p.temp}℃ ${p.min}分</span></div>`).join('');
 }
 
+function fillCompare(){
+  const sel = $('#liveCompare'); const cur = sel.value || (draft.basedOn || '');
+  sel.innerHTML = '<option value="">なし</option>' + roasts.filter(r => r.id !== draft.id).slice().reverse().map(r => `<option value="${r.id}">#${r.no} ${esc(r.bean.name || '無名')} (${r.date})</option>`).join('');
+  sel.value = roasts.some(r => r.id === cur) ? cur : '';
+}
+
 function renderRoast(){
   document.querySelectorAll('[data-bind]').forEach(el => { el.value = getPath(draft, el.dataset.bind) ?? ''; });
   $('#draftLabel').textContent = draft.id ? `編集中 #${draft.no}` : '新規';
@@ -676,10 +740,7 @@ function renderRoast(){
   const curFan = [...draft.events].reverse().find(e => e.type === 'change' && e.fan != null);
   if (document.activeElement !== $('#chHeat')) $('#chHeat').value = curHeat ? curHeat.heat : draft.settings.heat;
   if (document.activeElement !== $('#chFan')) $('#chFan').value = curFan ? curFan.fan : draft.settings.fan;
-  // 比較対象
-  const sel = $('#liveCompare'); const cur = sel.value || (draft.basedOn || '');
-  sel.innerHTML = '<option value="">なし</option>' + roasts.filter(r => r.id !== draft.id).slice().reverse().map(r => `<option value="${r.id}">#${r.no} ${esc(r.bean.name || '無名')} (${r.date})</option>`).join('');
-  sel.value = roasts.some(r => r.id === cur) ? cur : '';
+  fillCompare();
   renderPlan(); renderLog(); tick();
 }
 
@@ -846,7 +907,7 @@ $('#btnSave').onclick = () => {
   if (!rec.bean.name) rec.bean.name = '無名の豆';
   rec.savedAt = Date.now();
   if (rec.id){ const i = roasts.findIndex(r => r.id === rec.id); if (i >= 0) roasts[i] = rec; else roasts.push(rec); }
-  else { rec.id = uid(); rec.no = roasts.reduce((m, r) => Math.max(m, r.no || 0), 0) + 1; roasts.push(rec); }
+  else { rec.id = newId(); rec.no = roasts.reduce((m, r) => Math.max(m, r.no || 0), 0) + 1; roasts.push(rec); }
   saveRoasts(); keepAwake(false);
   draft = newDraft(); saveDraft();
   toast(`#${rec.no} を保存しました`);
@@ -884,6 +945,7 @@ function renderHistory(){
 // ---------- 詳細 ----------
 function showDetail(id){
   const r = roasts.find(x => x.id === id); if (!r) return show('history');
+  showDetail.id = id;
   const st = stats(r);
   const kv = pairs => `<dl class="kv">${pairs.filter(([, v]) => v !== '' && v != null).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
   const rows = [...r.log.map(p => ({t:p.t, kind:'温度', temp:p.temp, text:''})), ...r.events.map(e => ({t:e.t, kind:EV[e.type]?.label || e.type, temp:e.temp, text:e.text || '', col:EV[e.type]?.color}))].sort((a, b) => a.t - b.t);
@@ -938,13 +1000,14 @@ function showDetail(id){
     const lines = [['時間(秒)', '時間', '種類', '温度', '内容'], ...rows.map(x => [x.t, fmt(x.t), x.kind, x.temp ?? '', x.text])];
     download(`roast_${r.no}_${r.date}.csv`, '﻿' + lines.map(l => l.map(csvCell).join(',')).join('\r\n'), 'text/csv');
   };
-  $('#dDel').onclick = () => { if (!confirm(`#${r.no} ${r.bean.name} を削除します。元に戻せません。よろしいですか?`)) return; roasts = roasts.filter(x => x.id !== r.id); saveRoasts(); toast('削除しました'); show('history'); };
+  $('#dDel').onclick = () => { if (!confirm(`#${r.no} ${r.bean.name} を削除します。${uid ? 'ほかの端末からも削除され、' : ''}元に戻せません。よろしいですか?`)) return; roasts = roasts.filter(x => x.id !== r.id); saveRoasts(); toast('削除しました'); show('history'); };
 }
 window.addEventListener('resize', () => { if ($('#view-detail').classList.contains('active')) showDetail.redraw?.(); });
 
 // ---------- データ管理 ----------
 const csvCell = v => { v = String(v ?? ''); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
 function renderData(){
+  renderAcct();
   const beans = new Set(roasts.map(r => r.bean.name));
   const totalG = roasts.reduce((s, r) => s + (num(r.bean.greenWeight) || 0), 0);
   const losses = roasts.map(r => stats(r).loss).filter(x => x != null);
@@ -977,13 +1040,174 @@ $('#btnCsv').onclick = () => {
 };
 $('#btnWipe').onclick = () => {
   if (!roasts.length) return toast('記録はありません');
-  if (!confirm(`${roasts.length} 件の記録をすべて削除します。元に戻せません。先にバックアップを取ることをおすすめします。削除しますか?`)) return;
+  if (!confirm(`${roasts.length} 件の記録をすべて削除します。${uid ? 'クラウドとほかの端末からも削除され、' : ''}元に戻せません。先にバックアップを取ることをおすすめします。削除しますか?`)) return;
   roasts = []; saveRoasts(); renderData(); toast('すべて削除しました');
+};
+
+// ---------- ログインと同期(Firebase)----------
+// 端末内の保存を正とし、1件ごとに更新時刻の新しい方を採用する。通信がなくても記録でき、復帰時に送られる
+const cloud = {fb:null, user:null, state:'off', unsub:[], live:{}, pending:0, inflight:new Set(), failed:new Set(), err:'', login:false};
+const canLogin = FIREBASE_CONFIG && location.protocol !== 'file:';
+
+async function initCloud(){
+  if (!canLogin) return renderAcct();
+  cloud.state = 'busy'; renderAcct();
+  try {
+    const [app, auth, fs] = await Promise.all(['app', 'auth', 'firestore'].map(m => import(`${FIREBASE_SDK}firebase-${m}.js`)));
+    const a = app.initializeApp(FIREBASE_CONFIG);
+    cloud.fb = {auth, fs, au:auth.getAuth(a), db:fs.getFirestore(a)};
+  } catch {
+    cloud.state = 'offline'; renderAcct();
+    // 失敗したモジュールは再読み込みできないブラウザがあるため、次に開いた時に再接続する
+    return;
+  }
+  cloud.fb.auth.onAuthStateChanged(cloud.fb.au, onUser);
+}
+
+function stopSync(){ cloud.unsub.forEach(f => f()); cloud.unsub = []; cloud.live = {}; }
+
+function onUser(u){
+  stopSync(); cloud.user = u; cloud.err = '';
+  if (!u) { cloud.state = uid ? 'expired' : 'out'; return renderAcct(); }
+  if (uid !== u.uid) { uid = u.uid; store.setItem(LS_UID, uid); loadLocal(); cloud.login = true; refreshViews(); }
+  cloud.state = 'busy'; renderAcct();
+  const {fs, db} = cloud.fb;
+  ['roasts', 'presets'].forEach(kind => cloud.unsub.push(fs.onSnapshot(
+    fs.collection(db, 'users', u.uid, kind), {includeMetadataChanges:true},
+    snap => reconcile(kind, snap),
+    e => { cloud.state = 'error'; cloud.err = e.code || String(e); renderAcct(); })));
+}
+
+const validDoc = (kind, id, d) => d && d.id === id && (kind === 'roasts'
+  ? d.bean && d.settings && d.result && d.ambient && typeof d.date === 'string' && Array.isArray(d.log) && Array.isArray(d.events)
+  : typeof d.name === 'string' && Array.isArray(d.phases) && !!plan({settings:d}) && !phaseErrors(d.phases).length);
+
+function reconcile(kind, snap){
+  const remote = new Map(), touched = [];
+  snap.forEach(d => remote.set(d.id, d.data()));
+  let list = listOf(kind);
+  remote.forEach((r, id) => {
+    const mine = Math.max(base[kind].get(id)?.u || 0, tombs[kind][id] || 0);
+    if (!Number.isFinite(r.updatedAt) || r.updatedAt <= mine) return;
+    if (r.deleted) { list = list.filter(x => x.id !== id); base[kind].delete(id); tombs[kind][id] = r.updatedAt; }
+    else {
+      if (!validDoc(kind, id, r.data)) return;
+      const rec = {...r.data, updatedAt:r.updatedAt}, i = list.findIndex(x => x.id === id);
+      list = i < 0 ? [...list, rec] : list.map((x, k) => k === i ? rec : x);
+      base[kind].set(id, {j:bare(rec), u:r.updatedAt}); delete tombs[kind][id];
+    }
+    touched.push(id);
+  });
+  if (touched.length) {
+    if (kind === 'roasts') list.sort((a, b) => a.no - b.no);
+    setList(kind, list); persist(kind); refreshViews(touched);
+  }
+  cloud.live[kind] = !snap.metadata.fromCache;
+  if (cloud.live[kind]) {
+    base[kind].forEach((b, id) => { if (!(remote.get(id)?.updatedAt >= b.u)) pushDoc(kind, id); });
+    Object.entries(tombs[kind]).forEach(([id, u]) => { if (remote.has(id) && remote.get(id).updatedAt < u) pushDoc(kind, id); });
+    if (kind === 'roasts') fixNumbers();
+  }
+  const all = cloud.live.roasts && cloud.live.presets;
+  cloud.state = all ? 'ok' : 'roasts' in cloud.live && 'presets' in cloud.live ? 'offline' : 'busy';
+  renderAcct();
+  if (all && cloud.login) { cloud.login = false; setTimeout(() => offerImport(true), 0); }
+}
+
+// 別々の端末で同じ番号が付いた時は、後から保存した方に新しい番号を振る
+function fixNumbers(){
+  const used = new Set(); let max = roasts.reduce((m, r) => Math.max(m, r.no || 0), 0), changed = false;
+  roasts.slice().sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0) || (a.id < b.id ? -1 : 1)).forEach(r => {
+    if (r.no && !used.has(r.no)) return used.add(r.no);
+    r.no = ++max; used.add(r.no); changed = true;
+  });
+  if (changed) { roasts.sort((a, b) => a.no - b.no); saveRoasts(); refreshViews(); }
+}
+
+function pushDoc(kind, id){
+  if (!cloud.user || cloud.user.uid !== uid || !cloud.unsub.length) return;
+  const rec = listOf(kind).find(r => r.id === id), u = rec ? base[kind].get(id).u : tombs[kind][id];
+  if (!u) return;
+  const k = `${uid}/${kind}/${id}/${u}`; if (cloud.inflight.has(k) || cloud.failed.has(k)) return;
+  const {fs, db} = cloud.fb;
+  cloud.inflight.add(k); cloud.pending++; renderAcct();
+  fs.setDoc(fs.doc(db, 'users', uid, kind, id), {data:rec ? JSON.parse(bare(rec)) : null, updatedAt:u, deleted:!rec})
+    .catch(e => {
+      cloud.failed.add(k);
+      // ほかの端末の新しい変更に負けた場合は、まもなくその内容に置き換わるのでエラーにしない
+      setTimeout(() => { if (Math.max(base[kind].get(id)?.u || 0, tombs[kind][id] || 0) === u) { cloud.err = e.code || String(e); renderAcct(); } }, 3000);
+    })
+    .finally(() => { cloud.inflight.delete(k); cloud.pending--; renderAcct(); });
+}
+
+function refreshViews(ids){
+  const v = document.querySelector('.view.active').id.slice(5);
+  if (v === 'history') renderHistory();
+  if (v === 'data') renderData();
+  if (v === 'roast') { renderPlan(); fillCompare(); tick(); }
+  if (v === 'detail' && (!ids || ids.includes(showDetail.id))) showDetail(showDetail.id);
+}
+
+// ログイン前にこの端末へ保存した記録のうち、まだアカウントにないもの
+function guestItems(){
+  if (!uid) return {roasts:[], presets:[], n:0};
+  const pick = k => readList(k, null).filter(r => !base[k].has(r.id) && !tombs[k][r.id]);
+  const g = {roasts:pick('roasts'), presets:pick('presets')}; g.n = g.roasts.length + g.presets.length; return g;
+}
+function offerImport(auto){
+  const g = guestItems(); if (!g.n || (auto && running())) return;
+  if (!confirm(`ログイン前にこの端末へ保存した記録 ${g.roasts.length}件、マイプリセット ${g.presets.length}件があります。アカウントに取り込みますか?`)) return;
+  roasts.push(...g.roasts); presets.push(...g.presets);
+  saveRoasts(); savePresets(); fixNumbers(); refreshViews(); renderAcct(); toast(`${g.n}件を取り込みました`);
+}
+
+function renderAcct(){
+  const chip = $('#acctChip'), on = !!FIREBASE_CONFIG;
+  chip.hidden = !on; $('#acctCard').hidden = !on; if (!on) return;
+  const n = cloud.pending ? `(未送信 ${cloud.pending}件)` : '', who = cloud.user?.email || '';
+  const st = cloud.err && cloud.state !== 'expired' ? 'error' : cloud.state === 'ok' && cloud.pending ? 'busy' : cloud.state;
+  const [label, msg] = {
+    off:['端末内保存', 'ログインと同期は公開ページで利用できます: https://aheadman-cpu.github.io/roast-log/'],
+    out:['ログイン', 'ログインすると、記録とマイプリセットがパソコンとスマホで同期されます。今はこの端末だけに保存しています。'],
+    expired:['要ログイン', '同期が止まっています。もう一度ログインしてください。記録はこの端末に残っています。'],
+    busy:['同期中', `${who} 同期しています…${n}`],
+    ok:['同期済み', `${who} でログイン中。すべて同期済みです。`],
+    offline:['オフライン', `${who} 通信できません。記録は端末に保存され、つながった時に同期します。${n}`],
+    error:['同期エラー', `${who} 同期できませんでした(${cloud.err})。記録はこの端末に残っています。ページを開き直しても続く場合は設定を確認してください。`],
+  }[st];
+  chip.textContent = label; chip.dataset.s = st; chip.title = msg; $('#acctMsg').textContent = msg;
+  $('#btnLogin').hidden = !!cloud.user || !cloud.fb; $('#btnLogout').hidden = !cloud.user; $('#btnGuestImport').hidden = !(cloud.user && guestItems().n);
+  $('#backupMsg').textContent = uid ? '記録はアカウントに同期されます。誤って削除した時に備えて、ときどきバックアップしてください。' : '記録はこのブラウザ内に保存されています。ブラウザのデータ削除や別の端末に移る時に備えて、定期的にバックアップしてください。';
+}
+
+async function login(){
+  if (!cloud.fb) return show('data');
+  try {
+    const p = new cloud.fb.auth.GoogleAuthProvider(); p.setCustomParameters({prompt:'select_account'});
+    await cloud.fb.auth.signInWithPopup(cloud.fb.au, p);
+  } catch (e) {
+    const c = e.code || ''; if (/popup-closed|cancelled-popup/.test(c)) return;
+    alert(/popup-blocked/.test(c) ? 'ログイン画面がブロックされました。ブラウザでポップアップを許可してください。' : /network/.test(c) ? '通信できませんでした。接続を確認してください。' : `ログインできませんでした(${c || e})`);
+  }
+}
+$('#btnLogin').onclick = login;
+$('#acctChip').onclick = () => cloud.state === 'out' || cloud.state === 'expired' ? login() : show('data');
+$('#btnGuestImport').onclick = () => offerImport(false);
+$('#btnLogout').onclick = async () => {
+  const synced = cloud.state === 'ok' && !cloud.pending && !cloud.err;
+  if (!confirm(synced ? 'ログアウトします。この端末からアカウントの記録を消します(クラウドには残ります)。' : 'まだ同期されていない変更があります。変更はこの端末に残り、次に同じアカウントでログインした時に同期されます。ログアウトしますか?')) return;
+  const old = uid; stopSync();
+  try { await cloud.fb.auth.signOut(cloud.fb.au); } catch { onUser(cloud.user); return toast('ログアウトできませんでした'); }
+  if (synced) [LS_ROASTS, LS_PRESETS, LS_TOMBS].forEach(k => store.removeItem(keyFor(k, old)));
+  if (draft.id || draft.basedOn) { if (draft.id && !running()) draft = newDraft(); else { draft.id = null; draft.no = null; draft.basedOn = null; } saveDraft(); }
+  uid = null; store.removeItem(LS_UID); loadLocal(); cloud.user = null; cloud.state = 'out'; cloud.err = '';
+  show('data'); renderAcct(); toast('ログアウトしました');
 };
 
 // ---------- 起動 ----------
 renderRoast();
 if (running()) keepAwake(true);
+initCloud();
 </script>
 </body>
 </html>

@@ -1,4 +1,7 @@
 .claude/
+.firebase/
+firebase-debug.log
+firestore-debug.log
 .DS_Store
 roastlog_backup_*.json
 roast*.csv
