@@ -1,0 +1,4 @@
+.claude/
+.DS_Store
+roastlog_backup_*.json
+roast*.csv

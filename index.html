@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>焙煎ログ</title>
+<style>
+:root{
+  --bg:#f5efe7;--card:#fffdf9;--ink:#2b211b;--sub:#7a6a5e;--line:#e3d7c9;
+  --accent:#8a4b2a;--accent2:#c97b3d;--ok:#3d7a4a;--warn:#b5462f;--ror:#3c6e9c;
+  --dry:#f3e6b8;--mai:#f1d2b0;--dev:#e2b9a2;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.5}
+header{position:sticky;top:0;z-index:10;background:var(--ink);color:#fff;display:flex;align-items:center;gap:16px;padding:10px 18px}
+header h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.05em}
+nav{display:flex;gap:6px;margin-left:auto}
+nav button{background:transparent;color:#d9cbbd;border:1px solid transparent;padding:7px 14px;border-radius:8px;font-size:14px;cursor:pointer}
+nav button.active{background:#4a3a30;color:#fff;border-color:#6b5546}
+main{max-width:1280px;margin:0 auto;padding:18px}
+.view{display:none}.view.active{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 12px;color:var(--accent);display:flex;align-items:center;gap:8px}
+.card h2 .step{background:var(--accent);color:#fff;border-radius:50%;width:22px;height:22px;display:inline-grid;place-items:center;font-size:12px}
+.grid2{display:grid;grid-template-columns:380px 1fr;gap:16px;align-items:start}
+@media(max-width:960px){.grid2{grid-template-columns:1fr}}
+.fields{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.fields .full{grid-column:1/-1}
+label.f{display:flex;flex-direction:column;font-size:12px;color:var(--sub);gap:3px}
+input,select,textarea{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent2);border-color:transparent}
+textarea{min-height:64px;resize:vertical}
+button{font:inherit;cursor:pointer}
+.btn{background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 14px;color:var(--ink)}
+.btn:hover{border-color:var(--accent2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:#723c20}
+.btn.danger{color:var(--warn)}
+.btn.big{font-size:18px;padding:14px 22px;border-radius:12px;font-weight:700}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.timerbox{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.timer{font-variant-numeric:tabular-nums;font-size:56px;font-weight:700;letter-spacing:.02em;min-width:190px}
+.timer.running{color:var(--accent)}
+.badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:#efe6dc;color:var(--sub)}
+.badge.live{background:#fde2d6;color:var(--warn)}
+.entry{display:grid;grid-template-columns:1fr 110px auto;gap:10px;margin-top:14px;align-items:end}
+.entry input.temp{font-size:28px;font-weight:700;padding:10px 14px;font-variant-numeric:tabular-nums}
+.entry .btn{height:56px;font-size:16px}
+.flash{animation:flash 1s ease-in-out 3}
+@keyframes flash{50%{background:#ffe1c4;outline:3px solid var(--accent2)}}
+.evbtns{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;margin-top:12px}
+.evbtns button{padding:11px 6px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:14px}
+.evbtns button.done{background:#f1e5d8;border-color:var(--accent2);color:var(--accent)}
+.evbtns button small{display:block;font-size:11px;color:var(--sub)}
+.change{display:grid;grid-template-columns:90px 90px 1fr auto;gap:8px;margin-top:12px;align-items:end}
+@media(max-width:560px){.change{grid-template-columns:1fr 1fr}.entry{grid-template-columns:1fr 1fr}.entry .btn{grid-column:1/-1}}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:12px}
+.stat{background:#faf5ef;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.stat .k{font-size:11px;color:var(--sub)}
+.stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+.chartwrap{position:relative;height:340px}
+.chartwrap canvas{width:100%;height:100%;display:block}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--sub);margin-top:6px;flex-wrap:wrap}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:4px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--sub);font-weight:600;font-size:12px}
+td.num{font-variant-numeric:tabular-nums}
+.logtable{max-height:300px;overflow:auto}
+.x{border:none;background:none;color:#b9a99a;font-size:16px;padding:0 6px}
+.x:hover{color:var(--warn)}
+.hlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
+.hcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;cursor:pointer;transition:.15s}
+.hcard:hover{border-color:var(--accent2);transform:translateY(-1px)}
+.hcard .t{font-weight:700;font-size:16px}
+.hcard .m{font-size:12px;color:var(--sub)}
+.hcard canvas{width:100%;height:54px;display:block;margin:6px 0}
+.stars{color:#d39b3a;letter-spacing:1px}
+.empty{color:var(--sub);text-align:center;padding:40px}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none;z-index:50}
+.toast.show{opacity:1}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:4px 12px;font-size:14px}
+.kv dt{color:var(--sub)}.kv dd{margin:0}
+.muted{color:var(--sub);font-size:12px}
+.hint{font-size:12px;color:var(--sub);margin-top:6px}
+.sw{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--sub)}
+.sw input{width:auto}
+summary{cursor:pointer;color:var(--sub);font-size:13px}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.preset{position:relative;display:flex}
+.preset>button:first-child{flex:1;text-align:left;background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 10px;font-size:14px;font-weight:700;color:var(--ink)}
+.preset>button:first-child:hover{border-color:var(--accent2)}
+.preset.on>button:first-child{border-color:var(--accent);background:#f8e9dc;box-shadow:inset 0 0 0 1px var(--accent)}
+.preset small{display:block;font-weight:400;font-size:11px;color:var(--sub)}
+.preset .x{position:absolute;top:2px;right:0;padding:4px 8px}
+.phases{display:grid;grid-template-columns:auto 1fr 1fr;gap:8px 10px;align-items:center;font-size:13px}
+.phases .h{font-size:12px;color:var(--sub)}
+.warn{color:var(--warn);font-size:13px;margin-top:8px}
+.warn:empty{display:none}
+.phasebar{margin-top:14px}
+.phasebar[hidden]{display:none}
+.phasebar .now{font-size:16px;font-weight:700;margin-bottom:6px}
+.phasebar .segs{display:flex;gap:3px}
+.phasebar .seg{background:#efe6dc;border-radius:6px;overflow:hidden;position:relative;font-size:12px;text-align:center;padding:5px 2px;min-width:0;white-space:nowrap}
+.phasebar .seg i{position:absolute;inset:0 auto 0 0;background:#e9b48c}
+.phasebar .seg span{position:relative}
+/* ---- コンパクト表示 ---- */
+body{font-size:13px;line-height:1.4}
+header{padding:5px 12px}header h1{font-size:15px}
+nav button{padding:4px 12px;font-size:13px}
+main{max-width:1720px;padding:8px}
+.card{border-radius:10px;padding:8px 10px;margin-bottom:8px}
+.card h2{font-size:13px;margin:0 0 6px;gap:6px}
+.card h2 .step{width:18px;height:18px;font-size:11px}
+.card p{margin:0 0 8px}
+.fields{gap:5px 8px}
+.fields.c3{grid-template-columns:repeat(3,1fr)}.fields.c5{grid-template-columns:repeat(5,1fr);gap:5px}
+label.f{font-size:11px;gap:1px;min-width:0}
+input,select,textarea{font-size:13px;padding:4px 7px;border-radius:6px;min-width:0}
+textarea{min-height:42px;height:42px}
+.btn{padding:5px 10px;border-radius:7px}
+.btn.small{padding:1px 8px;font-size:12px}
+.btn.big{font-size:15px;padding:8px 16px;border-radius:9px}
+.row{gap:8px}
+.badge{font-size:11px;padding:1px 7px}
+.muted,.hint{font-size:11px}.hint{margin-top:3px}.hint:empty,.muted:empty{display:none}
+.warn{font-size:12px;margin-top:3px}
+summary{font-size:12px}
+.sw{font-size:12px}
+.timerbox{gap:6px 10px}.timer{font-size:40px;line-height:1;min-width:125px}
+.entry{grid-template-columns:minmax(90px,1fr) 76px auto minmax(110px,1.6fr) auto;gap:6px;margin-top:7px}
+.entry.hasgen{grid-template-columns:minmax(80px,1fr) 66px auto 52px 52px minmax(90px,1.4fr) auto}
+.entry input,.entry input.temp,.entry .btn{height:36px;font-size:14px;padding:4px 8px}
+.entry input.temp{font-size:20px}
+.entry .btn{white-space:nowrap;font-size:13px}
+.evbtns{grid-template-columns:repeat(6,1fr);gap:5px;margin-top:7px}
+.evbtns button{padding:0 2px;height:38px;font-size:13px;border-radius:8px;white-space:nowrap}
+.evbtns button small{font-size:10px;line-height:1.1}
+.stats{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.stat{flex:1 1 auto;padding:2px 8px;border-radius:7px;white-space:nowrap}
+.stat .k{font-size:10px}.stat .v{font-size:14px;line-height:1.3}
+.legend{gap:2px 10px;font-size:11px;margin-top:3px;align-items:center}
+.legend select{padding:1px 4px!important;max-width:170px}
+table{font-size:12px}th,td{padding:2px 6px}th{font-size:11px}
+.logtable td:nth-child(-n+3){white-space:nowrap}
+.logtable th{position:sticky;top:0;background:var(--card)}
+.presets{grid-template-columns:repeat(3,1fr);gap:5px;margin-bottom:6px}
+.preset>button:first-child{padding:3px 7px;font-size:13px;border-radius:7px;line-height:1.25;overflow-wrap:anywhere}
+.preset small{font-size:10px}.preset .x{top:0;padding:0 5px}
+.phases{grid-template-columns:auto repeat(3,1fr);gap:3px 5px;font-size:12px}
+.phases .h{font-size:11px;text-align:center}
+.phases input{text-align:center;padding:4px 2px}
+.phases input::placeholder{font-size:11px}
+.phasebar{margin-top:6px}
+.phasebar .line{display:flex;align-items:center;gap:8px}
+.phasebar .now{font-size:14px;margin:0;min-width:190px}
+.phasebar .segs{flex:1}.phasebar .seg{font-size:11px;padding:3px 2px}
+.hlist{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.hcard{padding:6px 10px;border-radius:10px}.hcard .t{font-size:14px}.hcard .m{font-size:11px}
+.hcard canvas{height:auto;aspect-ratio:6/1;margin:2px 0}
+.kv{margin:0;grid-template-columns:84px 1fr;gap:1px 8px;font-size:12px}
+/* グラフは常に横2:縦1(スマホ幅は3:2)。ウィンドウの高さには連動させない */
+.chartwrap{height:auto;aspect-ratio:2/1}
+.chartwrap canvas{position:absolute;inset:0}
+.roast{display:grid;grid-template-columns:300px minmax(0,1fr) 270px;gap:8px;min-height:calc(100vh - 56px)}
+.roast>div{display:flex;flex-direction:column;gap:8px;min-width:0}
+.roast .card{margin:0}
+.roast .grow{flex:1 1 auto;display:flex;flex-direction:column}
+.roast .grow .logtable{flex:1 1 0;max-height:none;min-height:120px}
+.dgrid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:8px;align-items:start}
+.dgrid .logtable{max-height:46vh}
+.dataview.active{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:8px;align-items:start}
+@media(max-width:1099px){
+  .roast{grid-template-columns:280px minmax(0,1fr);min-height:0}
+  .roast>.side{grid-column:1/-1;display:grid;grid-template-columns:1fr 1.4fr}
+  .entry,.entry.hasgen{grid-template-columns:repeat(6,1fr)}
+  .entry>*,.entry .btn{grid-column:span 2}.entry .memo{grid-column:span 4}.entry.hasgen .gen{grid-column:span 1}.entry.hasgen .memo{grid-column:span 2}
+}
+@media(max-width:720px){
+  .roast,.dgrid,.roast>.side{grid-template-columns:minmax(0,1fr)}
+  .evbtns{grid-template-columns:repeat(3,1fr)}
+  .chartwrap{aspect-ratio:3/2}
+  .phasebar .line{flex-wrap:wrap}.phasebar .segs{flex-basis:100%}
+  header h1{white-space:nowrap}nav{gap:2px}nav button{padding:4px 8px;white-space:nowrap}
+}
+/* タッチ端末: 押しやすさと入力時の自動ズーム防止を優先 */
+@media(pointer:coarse){input,select,textarea{font-size:16px}.btn:not(.small),.evbtns button{min-height:42px}.btn.small{min-height:30px}}
+@media print{.logtable,.dgrid .logtable{max-height:none;overflow:visible}header,.noprint{display:none!important}body{background:#fff}.card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header>
+  <h1>☕ 焙煎ログ</h1>
+  <nav>
+    <button data-view="roast" class="active">焙煎記録</button>
+    <button data-view="history">履歴</button>
+    <button data-view="data">データ管理</button>
+  </nav>
+</header>
+
+<main>
+<!-- ============ 焙煎記録 ============ -->
+<section id="view-roast" class="view active">
+  <div class="roast">
+    <div>
+      <div class="card">
+        <h2><span class="step">1</span>豆の情報 <span id="draftLabel" class="badge">新規</span>
+          <button class="btn danger small noprint" id="btnDiscard" style="margin-left:auto">下書きを破棄</button></h2>
+        <div class="muted" id="draftInfo"></div>
+        <div class="fields">
+          <label class="f full">豆の名前 <input data-bind="bean.name" placeholder="例: エチオピア イルガチェフェ G1"></label>
+          <label class="f">産地 <input data-bind="bean.origin" placeholder="国・農園"></label>
+          <label class="f">精製 <input data-bind="bean.process" list="procList" placeholder="ウォッシュト等"></label>
+        </div>
+        <div class="fields" style="grid-template-columns:52px 1fr 42px 42px;gap:5px;margin-top:5px">
+          <label class="f">生豆 (g) <input data-bind="bean.greenWeight" type="number" inputmode="decimal"></label>
+          <label class="f">焙煎日 <input data-bind="date" type="date" style="padding-inline:4px"></label>
+          <label class="f">室温℃ <input data-bind="ambient.temp" type="number" inputmode="decimal"></label>
+          <label class="f">湿度% <input data-bind="ambient.humidity" type="number" inputmode="decimal"></label>
+        </div>
+        <datalist id="procList"><option>ウォッシュト</option><option>ナチュラル</option><option>ハニー</option><option>スマトラ式</option><option>アナエロビック</option></datalist>
+      </div>
+      <div class="card">
+        <h2><span class="step">2</span>焙煎機の設定 <span class="badge">PRSC25H ロイジー</span></h2>
+        <div class="presets" id="presets"></div>
+        <div class="phases">
+          <span></span><span class="h">フェーズ1</span><span class="h">フェーズ2</span><span class="h">フェーズ3</span>
+          <span>温度℃</span><input data-bind="settings.phases.0.temp" aria-label="フェーズ1 温度" type="number" min="120" max="160" placeholder="120〜160"><input data-bind="settings.phases.1.temp" aria-label="フェーズ2 温度" type="number" min="160" max="200" placeholder="160〜200"><input data-bind="settings.phases.2.temp" aria-label="フェーズ3 温度" type="number" min="200" max="220" placeholder="200〜220">
+          <span>時間 分</span><input data-bind="settings.phases.0.min" aria-label="フェーズ1 時間" type="number" min="1" max="10" placeholder="1〜10"><input data-bind="settings.phases.1.min" aria-label="フェーズ2 時間" type="number" min="1" max="6" placeholder="1〜6"><input data-bind="settings.phases.2.min" aria-label="フェーズ3 時間" type="number" min="1" max="6" placeholder="1〜6">
+        </div>
+        <div class="hint" id="planTotal"></div>
+        <div class="warn" id="planWarn" role="status"></div>
+        <div class="row" style="flex-wrap:nowrap;align-items:end;margin:5px 0">
+          <label class="f" style="flex:1">プログラム / プリセット名 <input data-bind="settings.program" placeholder="例: 中煎り"></label>
+          <button class="btn" id="btnSavePreset" title="この設定をマイプリセットに保存">プリセット保存</button>
+        </div>
+        <div class="fields">
+          <label class="f full">設定メモ <textarea data-bind="settings.memo" placeholder="その他の設定・気づき"></textarea></label>
+        </div>
+        <details style="margin-top:4px"><summary>その他の項目(別の焙煎機や温度計を使う場合)</summary>
+        <div class="fields c3" style="margin-top:4px">
+          <label class="f">予熱温度 (℃) <input data-bind="settings.preheat" type="number" inputmode="decimal"></label>
+          <label class="f">投入温度 (℃) <input data-bind="settings.chargeTemp" type="number" inputmode="decimal"></label>
+          <label class="f">火力 <input data-bind="settings.heat"></label>
+          <label class="f">風量 / ファン <input data-bind="settings.fan"></label>
+          <label class="f">ドラム回転 <input data-bind="settings.drum"></label>
+          <label class="f">温度計の位置 <input data-bind="settings.probe" placeholder="例: 豆温度 / 排気"></label>
+        </div></details>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div class="timerbox">
+          <h2 style="margin:0"><span class="step">3</span>焙煎中</h2>
+          <div class="timer" id="timer">00:00</div>
+          <div class="row">
+            <button class="btn big primary" id="btnStart">▶ 投入(スタート)</button>
+            <button class="btn" id="btnReset">リセット</button>
+          </div>
+          <div style="margin-left:auto;display:flex;flex-direction:column;gap:1px">
+            <label class="sw"><input type="checkbox" id="remindOn"> リマインド
+              <select id="remindSec" style="width:auto;padding:0 4px"><option value="15">15秒</option><option value="30" selected>30秒</option><option value="60">60秒</option></select>ごと</label>
+            <label class="sw"><input type="checkbox" id="beepOn" checked> 音で知らせる</label>
+          </div>
+        </div>
+
+        <div class="phasebar" id="phasebar" hidden><div class="line"><div class="now" id="phaseNow" role="status"></div><div class="segs" id="phaseSegs"></div></div>
+          <div class="hint">本体のスタートと同時に「投入」。途中停止は本体の<b>設定切り替え/冷却ボタン</b>(電源ボタンは押さない)と「排出」を同時に。焙煎中は本体から離れないでください。</div></div>
+
+        <div class="evbtns" id="evbtns"></div>
+
+        <div class="entry" id="entry">
+          <label class="f">温度 (℃) → Enter <input class="temp" id="tempIn" type="number" inputmode="decimal" step="0.1" placeholder="---"></label>
+          <label class="f">時間 <input id="timeIn" placeholder="自動" title="空欄なら現在の経過時間。後から入力する時は 5:30 のように"></label>
+          <button class="btn primary" id="btnTemp">温度を記録</button>
+          <label class="f gen">火力 <input id="chHeat"></label>
+          <label class="f gen">風量 <input id="chFan"></label>
+          <label class="f memo">メモ <input id="chMemo" placeholder="例: 香りが甘くなってきた"></label>
+          <button class="btn" id="btnChange">メモを記録</button>
+        </div>
+        <div class="hint">時間が空欄なら現在の経過時間で記録。後から入力する時は「5:30」のように指定。温度は省略できます。</div>
+
+        <div class="stats" id="liveStats"></div>
+      </div>
+
+      <div class="card">
+        <div class="chartwrap"><canvas id="liveChart"></canvas></div>
+        <div class="legend"><span><i style="background:var(--accent)"></i>温度(実測)</span><span><i style="background:var(--accent2)"></i>設定温度(点線)</span><span><i style="background:var(--ror)"></i>RoR (℃/分)</span>
+          <span><i style="background:var(--dry)"></i>乾燥</span><span><i style="background:var(--mai)"></i>メイラード</span><span><i style="background:var(--dev)"></i>発達</span>
+          <span style="margin-left:auto" class="noprint">比較: <select id="liveCompare" style="width:auto;padding:3px 6px"></select></span></div>
+      </div>
+
+    </div>
+
+    <div class="side">
+      <div class="card grow">
+        <h2>ログ一覧</h2>
+        <div class="logtable"><table><thead><tr><th>時間</th><th>種類</th><th>温度</th><th>内容</th><th></th></tr></thead><tbody id="logBody"></tbody></table></div>
+      </div>
+      <div class="card">
+        <h2><span class="step">4</span>焙煎結果</h2>
+        <div class="fields">
+          <label class="f">焙煎後重量 (g) <input data-bind="result.roastedWeight" type="number" inputmode="decimal"></label>
+          <label class="f">焙煎度
+            <select data-bind="result.level"><option value="">—</option><option>ライト</option><option>シナモン</option><option>ミディアム</option><option>ハイ</option><option>シティ</option><option>フルシティ</option><option>フレンチ</option><option>イタリアン</option></select></label>
+        </div>
+        <div class="stats" id="resultStats" style="margin:5px 0"></div>
+        <div class="fields" style="grid-template-columns:1fr 1fr 1.35fr;gap:5px">
+          <label class="f">色/Agtron <input data-bind="result.color" placeholder="例: #65"></label>
+          <label class="f">総合評価
+            <select data-bind="result.rating"><option value="">—</option><option value="5">★5</option><option value="4">★4</option><option value="3">★3</option><option value="2">★2</option><option value="1">★1</option></select></label>
+          <label class="f">試飲日 <input data-bind="result.tastedAt" type="date" style="padding-inline:4px"></label>
+        </div>
+        <div class="fields c5" style="margin-top:5px" id="tasteFields"></div>
+        <div class="fields" style="margin-top:5px">
+          <label class="f full">焙煎中の所感 <textarea data-bind="result.notes" placeholder="ハゼの勢い、煙、香りの変化など"></textarea></label>
+          <label class="f full">味の感想 / 次回への改善点 <textarea data-bind="result.tasting" placeholder="例: 酸味が強め → 次回は1ハゼ後を30秒延ばす"></textarea></label>
+        </div>
+        <button class="btn big primary" id="btnSave" style="width:100%;margin-top:6px">💾 記録を保存</button>
+        <div class="hint">入力内容は下書きとして自動保存されます</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 履歴 ============ -->
+<section id="view-history" class="view">
+  <div class="card row">
+    <input id="hSearch" placeholder="豆の名前・産地・メモで検索" style="flex:1;min-width:200px">
+    <select id="hLevel" style="width:auto"><option value="">すべての焙煎度</option></select>
+    <select id="hSort" style="width:auto"><option value="new">新しい順</option><option value="old">古い順</option><option value="rating">評価順</option></select>
+  </div>
+  <div class="hlist" id="hList"></div>
+</section>
+
+<!-- ============ 詳細 ============ -->
+<section id="view-detail" class="view"></section>
+
+<!-- ============ データ管理 ============ -->
+<section id="view-data" class="view dataview">
+  <div class="card">
+    <h2>バックアップ</h2>
+    <p class="muted">記録はこのブラウザ内に保存されています。ブラウザのデータ削除や別の端末に移る時に備えて、定期的にバックアップしてください。</p>
+    <div class="row">
+      <button class="btn primary" id="btnExport">JSONで書き出し(バックアップ)</button>
+      <label class="btn">JSONを読み込み(復元・統合)<input type="file" id="fileImport" accept="application/json,.json" hidden></label>
+      <button class="btn" id="btnCsv">一覧をCSVで書き出し(Excel用)</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>統計</h2>
+    <div id="dataStats" class="stats"></div>
+  </div>
+  <div class="card">
+    <h2>全データ削除</h2>
+    <button class="btn danger" id="btnWipe">すべての記録を削除</button>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+// ---------- 定数 ----------
+const LS_PRESETS = 'roastlog.presets.v1', LS_ROASTS = 'roastlog.roasts.v1', LS_DRAFT = 'roastlog.draft.v1';
+const EV = {
+  charge:{label:'投入', color:'#555'},
+  tp:{label:'中点', sub:'最低温度', color:'#7a6a5e'},
+  dry:{label:'水抜け', sub:'イエロー', color:'#b48a1c'},
+  fc:{label:'1ハゼ開始', color:'#c0562b'},
+  fce:{label:'1ハゼ終了', color:'#a0472a'},
+  sc:{label:'2ハゼ開始', color:'#6b2c16'},
+  drop:{label:'排出', color:'#2b211b'},
+  change:{label:'設定変更', color:'#3c6e9c'},
+  note:{label:'メモ', color:'#3c6e9c'},
+};
+const EV_BTNS = ['tp','dry','fc','fce','sc','drop'];
+const TASTES = [['aroma','香り'],['acidity','酸味'],['sweetness','甘み'],['bitterness','苦味'],['body','コク']];
+
+// ---------- PRSC25H(ロイジー)----------
+// 設定範囲・投入量・冷却時間は取扱説明書 p.7-9 による
+const LIMITS = [{temp:[120,160], min:[1,10]}, {temp:[160,200], min:[1,6]}, {temp:[200,220], min:[1,6]}];
+const GREEN = [60, 80], COOL_SEC = 240;
+const mkPreset = (id, name, tag, v) => ({id, name, tag, phases:v.map(([temp, min]) => ({temp, min}))});
+// 浅・中・深煎りはサンコー公式の焙煎目安レシピ。中浅・中深はその中間値(未検証の調整案)
+const BUILTIN = [
+  mkPreset('light', '浅煎り', '公式目安', [[160,6],[180,4],[200,2]]),
+  mkPreset('mlight', '中浅煎り', '未検証', [[160,7],[185,4],[205,3]]),
+  mkPreset('medium', '中煎り', '公式目安', [[160,7],[190,5],[210,3]]),
+  mkPreset('mdark', '中深煎り', '未検証', [[160,8],[195,5],[215,3]]),
+  mkPreset('dark', '深煎り', '公式目安', [[160,8],[200,5],[220,3]]),
+];
+const emptyPhases = () => [0,1,2].map(() => ({temp:'', min:''}));
+
+// ---------- ユーティリティ ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => (v === '' || v == null || isNaN(+v)) ? null : +v;
+const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
+const fmt = s => { if (s == null || isNaN(s)) return '--:--'; s = Math.max(0, Math.round(s)); return String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0'); };
+const parseTime = str => {
+  str = String(str).trim(); if (!str) return null;
+  if (str.includes(':')) { const [m, s] = str.split(':'); if (isNaN(+m) || isNaN(+s)) return null; return (+m)*60 + (+s); }
+  return isNaN(+str) ? null : +str * 60; // 「5」=5分
+};
+const getPath = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
+const setPath = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); ks.reduce((a, k) => a[k] ??= {}, o)[last] = v; };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const stars = n => n ? '★'.repeat(n) + '<span style="color:#ddd">' + '★'.repeat(5-n) + '</span>' : '';
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1800); }
+function download(name, text, type){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+
+// ---------- データ ----------
+// localStorage が使えない環境(一部のプレビュー等)ではメモリ保存にフォールバック
+const store = (() => {
+  try { localStorage.setItem('__t', '1'); localStorage.removeItem('__t'); return localStorage; }
+  catch { const m = {}; setTimeout(() => toast('⚠ この環境では保存できません。ブラウザで直接開いてください'), 500);
+    return {getItem:k => m[k] ?? null, setItem:(k, v) => { m[k] = v; }}; }
+})();
+let roasts = JSON.parse(store.getItem(LS_ROASTS) || '[]');
+let draft = JSON.parse(store.getItem(LS_DRAFT) || 'null') || newDraft();
+draft.settings.phases ??= emptyPhases();
+let presets = JSON.parse(store.getItem(LS_PRESETS) || '[]');
+const savePresets = () => store.setItem(LS_PRESETS, JSON.stringify(presets));
+
+// 3フェーズがすべて入力済みなら {phases, total(秒)}、なければ null
+function plan(r){
+  const ps = r.settings.phases; if (!Array.isArray(ps) || ps.length !== 3) return null;
+  let t = 0; const out = [];
+  for (const p of ps){ const temp = num(p.temp), min = num(p.min); if (temp == null || !(min > 0)) return null; out.push({temp, min, from:t, to:t += min * 60}); }
+  return {phases:out, total:t};
+}
+const planText = r => plan(r)?.phases.map(p => `${p.temp}℃ ${p.min}分`).join(' → ') ?? '';
+function phaseErrors(ps){
+  const out = [];
+  LIMITS.forEach((l, i) => [['temp','温度','℃'],['min','時間','分']].forEach(([k, name, u]) => {
+    const v = num(ps[i][k]); if (v != null && (v < l[k][0] || v > l[k][1] || !Number.isInteger(v))) out.push(`フェーズ${i+1}の${name}は${l[k][0]}〜${l[k][1]}${u}の整数です`);
+  }));
+  return out;
+}
+function planWarnings(){
+  const out = phaseErrors(draft.settings.phases); const g = num(draft.bean.greenWeight);
+  if (plan(draft) && g != null && (g < GREEN[0] || g > GREEN[1])) out.push(`生豆は${GREEN[0]}〜${GREEN[1]}gにしてください(範囲外は発煙・発火のおそれ)`);
+  return out;
+}
+const samePhases = (a, b) => a.every((p, i) => num(p.temp) === num(b[i].temp) && num(p.min) === num(b[i].min));
+
+function newDraft(base){
+  return {
+    id:null, no:null, date:today(),
+    bean: base ? {...base.bean} : {name:'', origin:'', process:'', greenWeight:''},
+    settings: base ? {...base.settings, phases:(base.settings.phases || emptyPhases()).map(p => ({...p}))} : {phases:emptyPhases(), program:'', preheat:'', chargeTemp:'', heat:'', fan:'', drum:'', probe:'', memo:''},
+    ambient:{temp:'', humidity:''},
+    log:[], events:[], startedAt:null, stoppedAt:null,
+    result:{roastedWeight:'', level:'', color:'', rating:'', tastedAt:'', notes:'', tasting:''},
+    basedOn: base ? base.id : null,
+  };
+}
+const saveRoasts = () => store.setItem(LS_ROASTS, JSON.stringify(roasts));
+const saveDraft = () => store.setItem(LS_DRAFT, JSON.stringify(draft));
+const draftHasData = () => draft.log.length || draft.events.length || draft.bean.name;
+
+function elapsed(){ if (!draft.startedAt) return null; return ((draft.stoppedAt || Date.now()) - draft.startedAt) / 1000; }
+const running = () => draft.startedAt && !draft.stoppedAt;
+
+function stats(r){
+  const ev = t => r.events.find(e => e.type === t);
+  const logT = r.log.length ? r.log[r.log.length-1].t : null;
+  const drop = ev('drop');
+  const total = drop ? drop.t : (r.stoppedAt && r.startedAt ? (r.stoppedAt - r.startedAt)/1000 : logT);
+  const dry = ev('dry'), fc = ev('fc');
+  const temps = r.log.map(p => p.temp);
+  const green = num(r.bean.greenWeight), roasted = num(r.result.roastedWeight);
+  let tp = ev('tp');
+  if (!tp && r.log.length > 2) { // 自動検出: 前半の最低温度
+    const firstHalf = r.log.filter(p => p.t < (total || logT) * 0.6);
+    if (firstHalf.length > 2) { const m = firstHalf.reduce((a, b) => b.temp < a.temp ? b : a); if (m !== r.log[0]) tp = {t:m.t, temp:m.temp, auto:true}; }
+  }
+  return {
+    total, tp, dry, fc, drop,
+    drying: dry ? dry.t : null,
+    maillard: dry && fc ? fc.t - dry.t : null,
+    dev: fc && total >= fc.t ? total - fc.t : null,
+    dtr: fc && total && total >= fc.t ? (total - fc.t) / total * 100 : null,
+    loss: green && roasted ? (1 - roasted/green) * 100 : null,
+    maxTemp: temps.length ? Math.max(...temps) : null,
+    dropTemp: drop?.temp ?? (r.log.length ? r.log[r.log.length-1].temp : null),
+  };
+}
+
+function ror(r){
+  const L = r.log; const out = [];
+  const st = stats(r); const from = st.tp ? st.tp.t : (L[0]?.t ?? 0);
+  for (let i = 1; i < L.length; i++){
+    if (L[i].t <= from) continue;
+    let j = L.findIndex(p => p.t >= L[i].t - 60); if (j >= i) j = i - 1;
+    const dt = L[i].t - L[j].t; if (dt <= 0) continue;
+    out.push({t:L[i].t, v:(L[i].temp - L[j].temp) / dt * 60});
+  }
+  return out;
+}
+
+// ---------- グラフ ----------
+function drawChart(cv, r, opt = {}){
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (!W || !H) return;
+  cv.width = W*dpr; cv.height = H*dpr;
+  const c = cv.getContext('2d'); c.scale(dpr, dpr); c.clearRect(0, 0, W, H);
+  const mini = !!opt.mini, cmp = opt.compare;
+  const pad = mini ? {l:2, r:2, t:4, b:4} : {l:46, r:46, t:30, b:30};
+  const all = [r, cmp].filter(Boolean);
+  let tMax = mini ? 60 : 600, lo = Infinity, hi = -Infinity;
+  all.forEach(s => { s.log.forEach(p => { tMax = Math.max(tMax, p.t); lo = Math.min(lo, p.temp); hi = Math.max(hi, p.temp); }); s.events.forEach(e => tMax = Math.max(tMax, e.t)); });
+  const pl = plan(r), showPlan = pl && (!mini || !r.log.length);
+  if (showPlan){ tMax = Math.max(tMax, pl.total); pl.phases.forEach(p => { lo = Math.min(lo, p.temp); hi = Math.max(hi, p.temp); }); }
+  if (opt.now) tMax = Math.max(tMax, opt.now);
+  tMax = mini ? tMax : Math.ceil((tMax + 30) / 60) * 60;
+  if (!isFinite(lo)) { lo = 50; hi = 250; }
+  const yMin = mini ? lo - 5 : Math.max(0, Math.floor((lo - 10) / 25) * 25);
+  const yMax = mini ? hi + 5 : Math.max(yMin + 100, Math.ceil((hi + 10) / 25) * 25);
+  const rr = ror(r), rrC = cmp ? ror(cmp) : [];
+  const rMax = Math.max(30, Math.ceil(Math.max(0, ...rr.map(p => p.v)) / 5) * 5);
+  const X = t => pad.l + t / tMax * (W - pad.l - pad.r);
+  const Y = v => pad.t + (1 - (v - yMin) / (yMax - yMin || 1)) * (H - pad.t - pad.b);
+  const YR = v => pad.t + (1 - Math.max(0, Math.min(v, rMax)) / rMax) * (H - pad.t - pad.b);
+  const st = stats(r);
+
+  // フェーズ背景
+  if (!mini){
+    const end = st.total ?? opt.now ?? 0;
+    const band = (a, b, col) => { if (a == null || b == null || b <= a) return; c.fillStyle = col; c.globalAlpha = .45; c.fillRect(X(a), pad.t, X(b) - X(a), H - pad.t - pad.b); c.globalAlpha = 1; };
+    if (st.dry) band(0, st.dry.t, '#f3e6b8');
+    if (st.dry) band(st.dry.t, st.fc ? st.fc.t : end, '#f1d2b0');
+    if (st.fc) band(st.fc.t, end, '#e2b9a2');
+    // グリッド
+    c.strokeStyle = '#eee3d6'; c.lineWidth = 1; c.fillStyle = '#9a8a7e'; c.font = '11px sans-serif';
+    const stepT = tMax > 1500 ? 180 : tMax > 900 ? 120 : 60;
+    c.textAlign = 'center';
+    for (let t = 0; t <= tMax; t += stepT){ c.beginPath(); c.moveTo(X(t), pad.t); c.lineTo(X(t), H - pad.b); c.stroke(); c.fillText(t/60 + '分', X(t), H - pad.b + 16); }
+    const stepY = (yMax - yMin) > 150 ? 50 : 25;
+    for (let v = yMin; v <= yMax; v += stepY){ c.beginPath(); c.moveTo(pad.l, Y(v)); c.lineTo(W - pad.r, Y(v)); c.stroke(); c.textAlign = 'right'; c.fillText(v + '℃', pad.l - 6, Y(v) + 4); }
+    c.fillStyle = '#3c6e9c'; c.textAlign = 'left';
+    for (let v = 0; v <= rMax; v += rMax > 40 ? 10 : 5) c.fillText(v, W - pad.r + 6, YR(v) + 4);
+  }
+
+  const line = (pts, x, y, col, w, dash) => {
+    if (!pts.length) return;
+    c.strokeStyle = col; c.lineWidth = w; c.setLineDash(dash || []); c.lineJoin = 'round';
+    c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(x(p), y(p)) : c.moveTo(x(p), y(p))); c.stroke(); c.setLineDash([]);
+  };
+  if (showPlan) line(pl.phases.flatMap(p => [{t:p.from, temp:p.temp}, {t:p.to, temp:p.temp}]), p => X(p.t), p => Y(p.temp), '#c97b3d', 2, [5, 4]);
+  if (cmp){
+    line(cmp.log, p => X(p.t), p => Y(p.temp), '#b3a497', 2, [6, 4]);
+    line(rrC, p => X(p.t), p => YR(p.v), '#a9bfd4', 1.5, [6, 4]);
+  }
+  if (!mini) line(rr, p => X(p.t), p => YR(p.v), '#3c6e9c', 2);
+  line(r.log, p => X(p.t), p => Y(p.temp), '#8a4b2a', mini ? 2 : 3);
+  if (!mini){
+    c.fillStyle = '#8a4b2a'; r.log.forEach(p => { c.beginPath(); c.arc(X(p.t), Y(p.temp), 2.5, 0, 7); c.fill(); });
+    // イベント
+    const evs = r.events.filter(e => e.type !== 'note' && e.type !== 'change' && e.type !== 'charge').slice().sort((a, b) => a.t - b.t);
+    if (st.tp?.auto) evs.unshift({type:'tp', t:st.tp.t, temp:st.tp.temp, auto:true});
+    evs.forEach((e, i) => {
+      const col = EV[e.type]?.color || '#555';
+      c.strokeStyle = col; c.setLineDash([3, 3]); c.lineWidth = 1;
+      c.beginPath(); c.moveTo(X(e.t), pad.t); c.lineTo(X(e.t), H - pad.b); c.stroke(); c.setLineDash([]);
+      c.fillStyle = col; c.font = 'bold 11px sans-serif'; c.textAlign = 'center';
+      const lbl = (EV[e.type]?.label || '') + (e.auto ? '?' : '') + ' ' + fmt(e.t) + (e.temp != null ? ' ' + e.temp + '℃' : '');
+      c.fillText(lbl, Math.min(Math.max(X(e.t), pad.l + 50), W - pad.r - 50), pad.t - 16 + (i % 2) * 12);
+    });
+    // 設定変更マーカー
+    r.events.filter(e => e.type === 'change' || e.type === 'note').forEach(e => {
+      c.fillStyle = '#3c6e9c'; c.beginPath(); const x = X(e.t), y = H - pad.b - 6;
+      c.moveTo(x, y - 6); c.lineTo(x + 5, y); c.lineTo(x, y + 6); c.lineTo(x - 5, y); c.fill();
+    });
+    if (opt.now != null && running()){ c.strokeStyle = '#c0562b'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(X(opt.now), pad.t); c.lineTo(X(opt.now), H - pad.b); c.stroke(); }
+  }
+}
+
+// ---------- 画面切替 ----------
+function show(view){
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + view));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.view === view || (view === 'detail' && b.dataset.view === 'history')));
+  if (view === 'history') renderHistory();
+  if (view === 'roast') renderRoast();
+  if (view === 'data') renderData();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.view));
+
+// ---------- 焙煎記録画面 ----------
+// 味の評価欄
+$('#tasteFields').innerHTML = TASTES.map(([k, l]) => `<label class="f">${l}<select data-bind="result.${k}"><option value="">—</option>${[1,2,3,4,5].map(n => `<option>${n}</option>`).join('')}</select></label>`).join('');
+$('#evbtns').innerHTML = EV_BTNS.map(k => `<button data-ev="${k}">${EV[k].label}${EV[k].sub ? `<small>${EV[k].sub}</small>` : ''}</button>`).join('');
+
+document.querySelectorAll('[data-bind]').forEach(el => {
+  el.addEventListener('input', () => {
+    setPath(draft, el.dataset.bind, el.value);
+    if (el.dataset.bind.startsWith('settings.phases')) syncProgramName();
+    saveDraft(); renderPlan(); tick();
+  });
+});
+
+const allPresets = () => [...BUILTIN, ...presets];
+// 手で数値を変えたら、プリセット名のまま記録されないよう「(調整)」を付ける
+function syncProgramName(){
+  const st = draft.settings, base = st.program.replace(/\(調整\)$/, '');
+  const p = allPresets().find(x => x.name === base); if (!p) return;
+  st.program = samePhases(p.phases, st.phases) ? base : base + '(調整)';
+  $('[data-bind="settings.program"]').value = st.program;
+}
+function renderPlan(){
+  const ps = draft.settings.phases, pl = plan(draft);
+  $('#presets').innerHTML = allPresets().map(p => `<div class="preset${samePhases(p.phases, ps) ? ' on' : ''}"><button data-preset="${esc(p.id)}" title="${esc(planText({settings:p}))}" aria-pressed="${samePhases(p.phases, ps)}">${esc(p.name)}<small>${esc(p.tag || 'マイ')}</small></button>${p.tag ? '' : `<button class="x" data-delpreset="${esc(p.id)}" aria-label="${esc(p.name)}を削除">×</button>`}</div>`).join('');
+  $('#planTotal').textContent = pl ? `焙煎 ${pl.total/60}分 + 自動冷却 4分 = 本体表示 ${pl.total/60 + 4}分` : 'プリセットを選ぶか、3フェーズの温度と時間を入力してください。';
+  $('#planWarn').innerHTML = planWarnings().map(w => '⚠ ' + esc(w)).join('<br>');
+  document.querySelectorAll('.gen').forEach(el => el.style.display = pl ? 'none' : '');
+  $('#entry').classList.toggle('hasgen', !pl); $('#btnChange').textContent = pl ? 'メモを記録' : '変更・メモ記録';
+}
+$('#presets').addEventListener('click', e => {
+  const del = e.target.closest('[data-delpreset]');
+  if (del){
+    const p = presets.find(x => x.id === del.dataset.delpreset);
+    if (p && confirm(`マイプリセット「${p.name}」を削除しますか?`)) { presets = presets.filter(x => x !== p); savePresets(); renderPlan(); }
+    return;
+  }
+  const b = e.target.closest('[data-preset]'); if (!b) return;
+  if (draft.startedAt) return toast('焙煎の記録中はプリセットを変更できません');
+  const p = allPresets().find(x => x.id === b.dataset.preset);
+  draft.settings.phases = p.phases.map(x => ({...x})); draft.settings.program = p.name;
+  saveDraft(); renderRoast(); toast(`「${p.name}」を設定しました。本体にも同じ値を入力してください`);
+});
+$('#btnSavePreset').onclick = () => {
+  const ps = draft.settings.phases;
+  if (!plan(draft)) return toast('3フェーズの温度と時間を入力してください');
+  if (phaseErrors(ps).length) return toast('設定範囲外の値があります');
+  const name = (prompt('プリセット名を入力してください', draft.settings.program || '') || '').trim(); if (!name) return;
+  if (BUILTIN.some(p => p.name === name)) return toast('標準プリセットと同じ名前は使えません');
+  const old = presets.find(p => p.name === name);
+  if (old && !confirm(`「${name}」を上書きしますか?`)) return;
+  const phases = ps.map(p => ({temp:num(p.temp), min:num(p.min)}));
+  if (old) old.phases = phases; else presets.push({id:uid(), name, phases});
+  draft.settings.program = name; savePresets(); saveDraft(); renderRoast(); toast(`「${name}」を保存しました`);
+};
+
+// フェーズ進行。設定時間が終わると本体は自動で冷却に入るので、排出も自動で記録する
+let lastPhase = -1;
+const cooling = () => draft.startedAt && draft.stoppedAt && plan(draft) && !draft.id && Date.now() - draft.stoppedAt >= 0 && Date.now() - draft.stoppedAt < COOL_SEC * 1000;
+function updatePhase(e){
+  const pl = plan(draft); $('#phasebar').hidden = !pl; if (!pl) return;
+  if (running() && !draft.noAuto && e >= pl.total){
+    draft.stoppedAt = draft.startedAt + pl.total * 1000;
+    draft.events = draft.events.filter(x => x.type !== 'drop');
+    draft.events.push({type:'drop', t:pl.total, temp:null, text:'設定時間終了(自動記録)'});
+    keepAwake(false); saveDraft(); renderLog(); if ($('#beepOn').checked) beep();
+    toast('設定時間が終了しました。冷却が始まります'); e = pl.total;
+  }
+  const i = pl.phases.findIndex(p => (e ?? 0) < p.to);
+  if (running()){ if (lastPhase >= 0 && i > lastPhase){ if ($('#beepOn').checked) beep(); toast(`フェーズ${i+1}(${pl.phases[i].temp}℃)に入りました`); } lastPhase = i; }
+  else lastPhase = -1;
+  let txt = `予定 ${pl.total / 60}分 + 冷却4分`;
+  if (running()) txt = i >= 0 ? `フェーズ${i+1}  ${pl.phases[i].temp}℃  残り ${fmt(Math.ceil(pl.phases[i].to - e))}` : '設定時間を超過しています';
+  else if (cooling()) txt = `冷却中  残り ${fmt(Math.ceil(COOL_SEC - (Date.now() - draft.stoppedAt) / 1000))}`;
+  else if (draft.stoppedAt) txt = '焙煎終了';
+  if ($('#phaseNow').textContent !== txt) $('#phaseNow').textContent = txt;
+  $('#phaseSegs').innerHTML = pl.phases.map((p, k) => `<div class="seg" style="flex:${p.min}"><i style="width:${Math.max(0, Math.min(1, ((e ?? 0) - p.from) / (p.to - p.from))) * 100}%"></i><span>${p.temp}℃ ${p.min}分</span></div>`).join('');
+}
+
+function renderRoast(){
+  document.querySelectorAll('[data-bind]').forEach(el => { el.value = getPath(draft, el.dataset.bind) ?? ''; });
+  $('#draftLabel').textContent = draft.id ? `編集中 #${draft.no}` : '新規';
+  $('#draftLabel').className = 'badge' + (running() ? ' live' : '');
+  $('#draftInfo').textContent = draft.basedOn ? `#${roasts.find(r => r.id === draft.basedOn)?.no ?? '?'} の条件をもとに作成` : '';
+  const curHeat = [...draft.events].reverse().find(e => e.type === 'change' && e.heat != null);
+  const curFan = [...draft.events].reverse().find(e => e.type === 'change' && e.fan != null);
+  if (document.activeElement !== $('#chHeat')) $('#chHeat').value = curHeat ? curHeat.heat : draft.settings.heat;
+  if (document.activeElement !== $('#chFan')) $('#chFan').value = curFan ? curFan.fan : draft.settings.fan;
+  // 比較対象
+  const sel = $('#liveCompare'); const cur = sel.value || (draft.basedOn || '');
+  sel.innerHTML = '<option value="">なし</option>' + roasts.filter(r => r.id !== draft.id).slice().reverse().map(r => `<option value="${r.id}">#${r.no} ${esc(r.bean.name || '無名')} (${r.date})</option>`).join('');
+  sel.value = roasts.some(r => r.id === cur) ? cur : '';
+  renderPlan(); renderLog(); tick();
+}
+
+function renderLog(){
+  const rows = [
+    ...draft.log.map((p, i) => ({t:p.t, kind:'温度', temp:p.temp, text:'', del:() => draft.log.splice(i, 1)})),
+    ...draft.events.map((e, i) => ({t:e.t, kind:EV[e.type]?.label || e.type, temp:e.temp, text:e.text || '', col:EV[e.type]?.color, del:() => draft.events.splice(i, 1)})),
+  ].sort((a, b) => b.t - a.t);
+  renderLog.rows = rows;
+  $('#logBody').innerHTML = rows.length ? rows.map((r, i) => `<tr><td class="num">${fmt(r.t)}</td><td style="color:${r.col || 'inherit'};font-weight:${r.col ? 700 : 400}">${r.kind}</td><td class="num">${r.temp ?? ''}${r.temp != null ? '℃' : ''}</td><td>${esc(r.text)}</td><td><button class="x" data-del="${i}" title="削除">×</button></td></tr>`).join('') : '<tr><td colspan="5" class="muted">まだ記録がありません</td></tr>';
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { renderLog.rows[+b.dataset.del].del(); saveDraft(); renderLog(); tick(); });
+  document.querySelectorAll('#evbtns button').forEach(b => b.classList.toggle('done', draft.events.some(e => e.type === b.dataset.ev)));
+}
+
+function statCells(r, st, live){
+  const cells = [
+    ['経過 / 総時間', fmt(live ?? st.total)],
+    ['乾燥', st.drying != null ? fmt(st.drying) + (st.total ? ` (${(st.drying/st.total*100).toFixed(0)}%)` : '') : '—'],
+    ['メイラード', st.maillard != null ? fmt(st.maillard) + (st.total ? ` (${(st.maillard/st.total*100).toFixed(0)}%)` : '') : '—'],
+    ['発達 (1ハゼ後)', st.fc ? fmt((live ?? st.total) - st.fc.t) : '—'],
+    ['DTR', st.fc && (live ?? st.total) >= st.fc.t && (live ?? st.total) ? (((live ?? st.total) - st.fc.t) / (live ?? st.total) * 100).toFixed(1) + '%' : '—'],
+    ['最高温度', st.maxTemp != null ? st.maxTemp + '℃' : '—'],
+    ['中点', st.tp ? `${fmt(st.tp.t)}${st.tp.temp != null ? ' ' + st.tp.temp + '℃' : ''}${st.tp.auto ? '(推定)' : ''}` : '—'],
+  ];
+  return cells;
+}
+const cellsHtml = cells => cells.map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+
+function renderStatsOnly(){
+  const st = stats(draft); const live = running() ? elapsed() : null;
+  $('#liveStats').innerHTML = cellsHtml(statCells(draft, st, live));
+  $('#resultStats').innerHTML = cellsHtml([
+    ['重量減少率', st.loss != null ? st.loss.toFixed(1) + '%' : '—'],
+    ['排出温度', st.dropTemp != null ? st.dropTemp + '℃' : '—'],
+  ]);
+}
+
+let lastLogAt = 0, beeped = 0;
+function tick(){
+  updatePhase(elapsed());
+  const e = elapsed();
+  $('#timer').textContent = fmt(e ?? 0);
+  $('#timer').classList.toggle('running', !!running());
+  const b = $('#btnStart');
+  if (!draft.startedAt){ b.textContent = '▶ 投入(スタート)'; b.className = 'btn big primary'; }
+  else if (running()){ b.textContent = '■ 排出(終了)'; b.className = 'btn big danger'; b.style.background = '#fbe6de'; }
+  else { b.textContent = '▶ 再開'; b.className = 'btn big'; b.style.background = ''; }
+  if (draft.startedAt && running()) b.style.background = '#fbe6de'; else b.style.background = '';
+  renderStatsOnly();
+  const cmp = roasts.find(r => r.id === $('#liveCompare').value);
+  if ($('#view-roast').classList.contains('active')) drawChart($('#liveChart'), draft, {now:e, compare:cmp});
+  // リマインド
+  if (running() && $('#remindOn').checked){
+    const iv = +$('#remindSec').value; const lastT = draft.log.length ? draft.log[draft.log.length-1].t : 0;
+    if (e - lastT >= iv && Math.floor((e - lastT) / iv) !== beeped){
+      beeped = Math.floor((e - lastT) / iv);
+      const ti = $('#tempIn'); ti.classList.remove('flash'); void ti.offsetWidth; ti.classList.add('flash');
+      if ($('#beepOn').checked) beep();
+    }
+  }
+}
+setInterval(() => { if (running()) tick(); else if (!$('#phasebar').hidden) updatePhase(elapsed()); }, 250);
+window.addEventListener('resize', () => { tick(); });
+
+let actx;
+function beep(){
+  try { actx ??= new AudioContext(); const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = 880; g.gain.value = .15; o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + .15);
+  } catch {}
+}
+
+let wakeLock = null;
+async function keepAwake(on){
+  try { if (on && 'wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; } } catch {}
+}
+
+// 現在時刻(時間欄 or タイマー)
+function currentT(){
+  const typed = parseTime($('#timeIn').value);
+  if (typed != null) return typed;
+  const e = elapsed();
+  if (e == null || !running()) { if (e != null && !running() && draft.stoppedAt) return null; return null; }
+  return Math.round(e);
+}
+function needTime(){ toast('時間を「分:秒」で入力してください'); $('#timeIn').focus(); }
+
+$('#btnStart').onclick = () => {
+  if (!draft.startedAt){
+    const w = planWarnings(); if (w.length) return alert('設定を確認してください:\n' + w.join('\n'));
+    draft.noAuto = false;
+    draft.startedAt = Date.now(); draft.stoppedAt = null;
+    const ct = num($('#tempIn').value) ?? num(draft.settings.chargeTemp);
+    if (!draft.events.some(e => e.type === 'charge')) draft.events.push({type:'charge', t:0, temp:ct, text:''});
+    if (ct != null && !draft.log.some(p => p.t === 0)) draft.log.push({t:0, temp:ct});
+    $('#tempIn').value = ''; keepAwake(true); beeped = 0;
+    toast('焙煎スタート!温度を入力して Enter で記録できます');
+  } else if (running()){
+    addEvent('drop');
+    return;
+  } else {
+    // 再開: 停止していた時間を差し引く
+    draft.startedAt += Date.now() - draft.stoppedAt; draft.stoppedAt = null;
+    draft.noAuto = elapsed() >= (plan(draft)?.total ?? Infinity);
+    draft.events = draft.events.filter(e => e.type !== 'drop'); keepAwake(true);
+  }
+  saveDraft(); renderRoast(); $('#tempIn').focus();
+};
+
+$('#btnReset').onclick = () => {
+  if (!confirm('温度ログ・イベント・タイマーをリセットします。豆情報と設定は残ります。よろしいですか?')) return;
+  draft.log = []; draft.events = []; draft.startedAt = null; draft.stoppedAt = null; keepAwake(false);
+  saveDraft(); renderRoast();
+};
+
+function recordTemp(){
+  const v = num($('#tempIn').value); if (v == null) { $('#tempIn').focus(); return; }
+  const t = currentT(); if (t == null) return needTime();
+  const ex = draft.log.find(p => p.t === t); if (ex) ex.temp = v; else draft.log.push({t, temp:v});
+  draft.log.sort((a, b) => a.t - b.t);
+  $('#tempIn').value = ''; $('#timeIn').value = ''; beeped = 0;
+  saveDraft(); renderLog(); tick(); toast(`${fmt(t)}  ${v}℃ を記録`);
+  $('#tempIn').focus();
+}
+$('#btnTemp').onclick = recordTemp;
+$('#tempIn').addEventListener('keydown', e => { if (e.key === 'Enter') recordTemp(); });
+$('#timeIn').addEventListener('keydown', e => { if (e.key === 'Enter') recordTemp(); });
+
+function addEvent(type){
+  const t = currentT(); if (t == null) return needTime();
+  const temp = num($('#tempIn').value) ?? (draft.log.length ? [...draft.log].filter(p => p.t <= t).pop()?.temp ?? null : null);
+  if (num($('#tempIn').value) != null){ const ex = draft.log.find(p => p.t === t); if (ex) ex.temp = temp; else draft.log.push({t, temp}); draft.log.sort((a, b) => a.t - b.t); }
+  draft.events = draft.events.filter(e => e.type !== type);
+  draft.events.push({type, t, temp, text:''});
+  if (type === 'drop' && running()){ draft.stoppedAt = draft.startedAt + t * 1000; keepAwake(false); }
+  $('#tempIn').value = ''; $('#timeIn').value = '';
+  saveDraft(); renderRoast(); toast(`${EV[type].label} ${fmt(t)}${temp != null ? ' ' + temp + '℃' : ''}`);
+  if (type === 'drop') setTimeout(() => document.querySelector('[data-bind="result.roastedWeight"]').scrollIntoView({behavior:'smooth', block:'center'}), 300);
+}
+$('#evbtns').addEventListener('click', e => { const b = e.target.closest('button'); if (b) addEvent(b.dataset.ev); });
+
+$('#btnChange').onclick = () => {
+  const t = currentT(); if (t == null) return needTime();
+  const prevHeat = [...draft.events].reverse().find(e => e.type === 'change' && e.heat != null)?.heat ?? draft.settings.heat;
+  const prevFan = [...draft.events].reverse().find(e => e.type === 'change' && e.fan != null)?.fan ?? draft.settings.fan;
+  const h = $('#chHeat').value.trim(), f = $('#chFan').value.trim(), m = $('#chMemo').value.trim();
+  const parts = []; const ev = {type:'change', t, temp:draft.log.filter(p => p.t <= t).pop()?.temp ?? null};
+  if (h && h !== String(prevHeat)){ parts.push(`火力 ${prevHeat || '?'}→${h}`); ev.heat = h; }
+  if (f && f !== String(prevFan)){ parts.push(`風量 ${prevFan || '?'}→${f}`); ev.fan = f; }
+  if (m) parts.push(m);
+  if (!parts.length) return toast('変更内容またはメモを入力してください');
+  if (ev.heat == null && ev.fan == null) ev.type = 'note';
+  ev.text = parts.join(' / ');
+  draft.events.push(ev); $('#chMemo').value = ''; $('#timeIn').value = '';
+  saveDraft(); renderRoast(); toast(`${fmt(t)} ${ev.text}`);
+};
+$('#chMemo').addEventListener('keydown', e => { if (e.key === 'Enter') $('#btnChange').click(); });
+$('#liveCompare').onchange = tick;
+
+$('#btnSave').onclick = () => {
+  if (!draft.log.length && !draft.events.length && !confirm('温度ログが空です。このまま保存しますか?')) return;
+  if (running() && !confirm('タイマーが動作中です。現時点で停止して保存しますか?')) return;
+  if (running()) draft.stoppedAt = Date.now();
+  const rec = JSON.parse(JSON.stringify(draft));
+  if (!rec.bean.name) rec.bean.name = '無名の豆';
+  rec.savedAt = Date.now();
+  if (rec.id){ const i = roasts.findIndex(r => r.id === rec.id); if (i >= 0) roasts[i] = rec; else roasts.push(rec); }
+  else { rec.id = uid(); rec.no = roasts.reduce((m, r) => Math.max(m, r.no || 0), 0) + 1; roasts.push(rec); }
+  saveRoasts(); keepAwake(false);
+  draft = newDraft(); saveDraft();
+  toast(`#${rec.no} を保存しました`);
+  showDetail(rec.id);
+};
+
+$('#btnDiscard').onclick = () => {
+  if (draftHasData() && !confirm('現在の下書きを破棄して新規にしますか?(保存済みの記録は消えません)')) return;
+  draft = newDraft(); saveDraft(); keepAwake(false); renderRoast(); toast('新規の下書きにしました');
+};
+
+// ---------- 履歴 ----------
+function renderHistory(){
+  const lv = $('#hLevel'); const cur = lv.value;
+  const levels = [...new Set(roasts.map(r => r.result.level).filter(Boolean))];
+  lv.innerHTML = '<option value="">すべての焙煎度</option>' + levels.map(l => `<option>${esc(l)}</option>`).join(''); lv.value = levels.includes(cur) ? cur : '';
+  const q = $('#hSearch').value.trim().toLowerCase();
+  let list = roasts.filter(r => !lv.value || r.result.level === lv.value)
+    .filter(r => !q || [r.bean.name, r.bean.origin, r.bean.process, r.settings.program, r.result.notes, r.result.tasting].join(' ').toLowerCase().includes(q));
+  const s = $('#hSort').value;
+  list.sort((a, b) => s === 'old' ? (a.date + a.no).localeCompare(b.date + b.no) || a.no - b.no
+    : s === 'rating' ? (+b.result.rating || 0) - (+a.result.rating || 0) || b.no - a.no
+    : b.date.localeCompare(a.date) || b.no - a.no);
+  $('#hList').innerHTML = list.length ? list.map(r => { const st = stats(r); return `
+    <div class="hcard" data-id="${r.id}">
+      <div class="row" style="gap:6px"><span class="badge">#${r.no}</span><span class="m">${r.date}</span><span style="margin-left:auto" class="stars">${stars(+r.result.rating)}</span></div>
+      <div class="t">${esc(r.bean.name)}</div>
+      <canvas></canvas>
+      <div class="m">${[r.result.level, st.total ? fmt(st.total) : '', st.loss != null ? '減少 ' + st.loss.toFixed(1) + '%' : '', st.dtr != null ? 'DTR ' + st.dtr.toFixed(0) + '%' : '', r.bean.greenWeight ? r.bean.greenWeight + 'g' : ''].filter(Boolean).map(esc).join(' · ')}</div>
+    </div>`; }).join('') : `<div class="empty">${roasts.length ? '該当する記録がありません' : 'まだ記録がありません。「焙煎記録」から始めましょう。'}</div>`;
+  document.querySelectorAll('.hcard').forEach(el => { const r = roasts.find(x => x.id === el.dataset.id); drawChart(el.querySelector('canvas'), r, {mini:true}); el.onclick = () => showDetail(r.id); });
+}
+['#hSearch', '#hLevel', '#hSort'].forEach(s => $(s).addEventListener('input', renderHistory));
+
+// ---------- 詳細 ----------
+function showDetail(id){
+  const r = roasts.find(x => x.id === id); if (!r) return show('history');
+  const st = stats(r);
+  const kv = pairs => `<dl class="kv">${pairs.filter(([, v]) => v !== '' && v != null).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+  const rows = [...r.log.map(p => ({t:p.t, kind:'温度', temp:p.temp, text:''})), ...r.events.map(e => ({t:e.t, kind:EV[e.type]?.label || e.type, temp:e.temp, text:e.text || '', col:EV[e.type]?.color}))].sort((a, b) => a.t - b.t);
+  const v = $('#view-detail');
+  v.innerHTML = `
+    <div class="row" style="margin-bottom:8px">
+      <button class="btn noprint" id="dBack">← 履歴へ</button>
+      <span class="badge">#${r.no}</span><b style="font-size:17px">${esc(r.bean.name)}</b><span class="muted">${r.date}</span><span class="stars">${stars(+r.result.rating)}</span>
+      <span class="row noprint" style="margin-left:auto;gap:5px">
+      <button class="btn primary" id="dAgain">この条件で再焙煎</button>
+      <button class="btn" id="dEdit">編集</button>
+      <button class="btn" id="dCsv">ログCSV</button>
+      <button class="btn" onclick="print()">印刷</button>
+      <button class="btn danger" id="dDel">削除</button></span>
+    </div>
+    <div class="card">
+      <div class="stats" style="margin:0">${cellsHtml([
+        ['焙煎度', esc(r.result.level) || '—'], ['総時間', fmt(st.total)], ['重量減少率', st.loss != null ? st.loss.toFixed(1) + '%' : '—'],
+        ['DTR', st.dtr != null ? st.dtr.toFixed(1) + '%' : '—'], ['排出温度', st.dropTemp != null ? st.dropTemp + '℃' : '—'],
+        ['1ハゼ', st.fc ? `${fmt(st.fc.t)}${st.fc.temp != null ? ' ' + st.fc.temp + '℃' : ''}` : '—'],
+        ['乾燥 / メイラード / 発達', [st.drying, st.maillard, st.dev].map(x => x != null ? fmt(x) : '-').join(' / ')]])}</div>
+    </div>
+    <div class="dgrid"><div>
+    <div class="card">
+      <div class="chartwrap"><canvas id="dChart"></canvas></div>
+      <div class="legend"><span><i style="background:var(--accent)"></i>温度(実測)</span><span><i style="background:var(--accent2)"></i>設定温度(点線)</span><span><i style="background:var(--ror)"></i>RoR (℃/分)</span><span><i style="background:#b3a497"></i>比較(点線)</span>
+        <span style="margin-left:auto" class="noprint">比較: <select id="dCompare" style="width:auto;padding:3px 6px"><option value="">なし</option>${roasts.filter(x => x.id !== r.id).slice().reverse().map(x => `<option value="${x.id}">#${x.no} ${esc(x.bean.name)} (${x.date})</option>`).join('')}</select></span></div>
+    </div>
+    <div class="card"><h2>結果・味の評価</h2>
+      <div class="stats">${cellsHtml(TASTES.map(([k, l]) => [l, r.result[k] ? '●'.repeat(r.result[k]) + '<span style="color:#ddd">' + '●'.repeat(5 - r.result[k]) + '</span>' : '—']))}</div>
+      <div style="margin-top:6px">${kv([['試飲日', r.result.tastedAt], ['焙煎中の所感', esc(r.result.notes).replace(/\n/g, '<br>')], ['味 / 改善点', esc(r.result.tasting).replace(/\n/g, '<br>')]])}</div>
+    </div>
+    </div><div>
+      <div class="card"><h2>豆の情報</h2>${kv([['産地', esc(r.bean.origin)], ['精製', esc(r.bean.process)], ['生豆重量', r.bean.greenWeight ? r.bean.greenWeight + ' g' : ''], ['焙煎後重量', r.result.roastedWeight ? r.result.roastedWeight + ' g' : ''], ['室温 / 湿度', [r.ambient.temp && r.ambient.temp + '℃', r.ambient.humidity && r.ambient.humidity + '%'].filter(Boolean).join(' / ')], ['色 / Agtron', esc(r.result.color)]])}</div>
+      <div class="card"><h2>焙煎機の設定</h2>${kv([['プログラム', esc(r.settings.program)], ['フェーズ設定', esc(planText(r))], ['予熱温度', r.settings.preheat ? r.settings.preheat + '℃' : ''], ['投入温度', r.settings.chargeTemp ? r.settings.chargeTemp + '℃' : ''], ['火力', esc(r.settings.heat)], ['風量', esc(r.settings.fan)], ['ドラム回転', esc(r.settings.drum)], ['温度計', esc(r.settings.probe)], ['メモ', esc(r.settings.memo).replace(/\n/g, '<br>')]])}</div>
+    <div class="card"><h2>ログ</h2><div class="logtable"><table><thead><tr><th>時間</th><th>種類</th><th>温度</th><th>内容</th></tr></thead><tbody>
+      ${rows.map(x => `<tr><td class="num">${fmt(x.t)}</td><td style="color:${x.col || 'inherit'};font-weight:${x.col ? 700 : 400}">${x.kind}</td><td class="num">${x.temp ?? ''}${x.temp != null ? '℃' : ''}</td><td>${esc(x.text)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">ログなし</td></tr>'}
+    </tbody></table></div></div></div></div>`;
+  show('detail');
+  const redraw = () => drawChart($('#dChart'), r, {compare:roasts.find(x => x.id === $('#dCompare').value)});
+  $('#dCompare').onchange = redraw; redraw(); showDetail.redraw = redraw;
+  $('#dBack').onclick = () => show('history');
+  $('#dAgain').onclick = () => {
+    if (draftHasData() && !confirm('現在の下書きを破棄して、この条件で新しい焙煎を始めますか?')) return;
+    draft = newDraft(r); saveDraft(); show('roast'); $('#liveCompare').value = r.id; tick(); toast(`#${r.no} の豆・設定をコピーしました。比較表示ON`);
+  };
+  $('#dEdit').onclick = () => {
+    if (draftHasData() && draft.id !== r.id && !confirm('現在の下書きを破棄して、この記録を編集しますか?')) return;
+    draft = JSON.parse(JSON.stringify(r)); draft.settings.phases ??= emptyPhases(); saveDraft(); show('roast');
+  };
+  $('#dCsv').onclick = () => {
+    const lines = [['時間(秒)', '時間', '種類', '温度', '内容'], ...rows.map(x => [x.t, fmt(x.t), x.kind, x.temp ?? '', x.text])];
+    download(`roast_${r.no}_${r.date}.csv`, '﻿' + lines.map(l => l.map(csvCell).join(',')).join('\r\n'), 'text/csv');
+  };
+  $('#dDel').onclick = () => { if (!confirm(`#${r.no} ${r.bean.name} を削除します。元に戻せません。よろしいですか?`)) return; roasts = roasts.filter(x => x.id !== r.id); saveRoasts(); toast('削除しました'); show('history'); };
+}
+window.addEventListener('resize', () => { if ($('#view-detail').classList.contains('active')) showDetail.redraw?.(); });
+
+// ---------- データ管理 ----------
+const csvCell = v => { v = String(v ?? ''); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+function renderData(){
+  const beans = new Set(roasts.map(r => r.bean.name));
+  const totalG = roasts.reduce((s, r) => s + (num(r.bean.greenWeight) || 0), 0);
+  const losses = roasts.map(r => stats(r).loss).filter(x => x != null);
+  $('#dataStats').innerHTML = cellsHtml([['焙煎回数', roasts.length + ' 回'], ['豆の種類', beans.size + ' 種'], ['生豆合計', (totalG/1000).toFixed(2) + ' kg'], ['平均減少率', losses.length ? (losses.reduce((a, b) => a + b, 0) / losses.length).toFixed(1) + '%' : '—']]);
+}
+$('#btnExport').onclick = () => download(`roastlog_backup_${today()}.json`, JSON.stringify({app:'roastlog', version:1, exportedAt:new Date().toISOString(), roasts, presets}, null, 1), 'application/json');
+$('#fileImport').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const data = JSON.parse(await f.text()); const list = Array.isArray(data) ? data : data.roasts;
+    if (!Array.isArray(list)) throw 0;
+    let add = 0, upd = 0;
+    list.forEach(r => { if (!r.id || !r.log || !r.bean) return; const i = roasts.findIndex(x => x.id === r.id); if (i >= 0) { roasts[i] = r; upd++; } else { roasts.push(r); add++; } });
+    (Array.isArray(data.presets) ? data.presets : []).forEach(p => {
+      if (!p?.id || !p.name || !Array.isArray(p.phases) || p.phases.length !== 3 || !plan({settings:p}) || phaseErrors(p.phases).length) return;
+      const c = {id:String(p.id), name:String(p.name), phases:p.phases.map(x => ({temp:num(x.temp), min:num(x.min)}))};
+      const i = presets.findIndex(x => x.id === c.id); if (i >= 0) presets[i] = c; else presets.push(c);
+    });
+    savePresets(); saveRoasts(); renderData(); toast(`読み込み完了: 追加 ${add} 件 / 更新 ${upd} 件`);
+  } catch { alert('ファイルを読み込めませんでした。焙煎ログのバックアップJSONを選んでください。'); }
+  e.target.value = '';
+};
+$('#btnCsv').onclick = () => {
+  const head = ['No', '焙煎日', '豆', '産地', '精製', '生豆(g)', '焙煎後(g)', '減少率(%)', '焙煎度', '色', 'プログラム', '予熱(℃)', '投入(℃)', '火力', '風量', '総時間', '中点', '水抜け', '1ハゼ', '1ハゼ温度', '排出温度', 'DTR(%)', '評価', ...TASTES.map(t => t[1]), '所感', '味・改善点', 'P1(℃)', 'P1(分)', 'P2(℃)', 'P2(分)', 'P3(℃)', 'P3(分)'];
+  const lines = [head, ...roasts.slice().sort((a, b) => a.no - b.no).map(r => { const s = stats(r); return [
+    r.no, r.date, r.bean.name, r.bean.origin, r.bean.process, r.bean.greenWeight, r.result.roastedWeight, s.loss?.toFixed(1) ?? '', r.result.level, r.result.color,
+    r.settings.program, r.settings.preheat, r.settings.chargeTemp, r.settings.heat, r.settings.fan, fmt(s.total), s.tp ? fmt(s.tp.t) : '', s.dry ? fmt(s.dry.t) : '', s.fc ? fmt(s.fc.t) : '', s.fc?.temp ?? '', s.dropTemp ?? '', s.dtr?.toFixed(1) ?? '', r.result.rating,
+    ...TASTES.map(t => r.result[t[0]] || ''), r.result.notes, r.result.tasting, ...(r.settings.phases || emptyPhases()).flatMap(p => [p.temp, p.min])]; })];
+  download(`roastlog_${today()}.csv`, '﻿' + lines.map(l => l.map(csvCell).join(',')).join('\r\n'), 'text/csv');
+};
+$('#btnWipe').onclick = () => {
+  if (!roasts.length) return toast('記録はありません');
+  if (!confirm(`${roasts.length} 件の記録をすべて削除します。元に戻せません。先にバックアップを取ることをおすすめします。削除しますか?`)) return;
+  roasts = []; saveRoasts(); renderData(); toast('すべて削除しました');
+};
+
+// ---------- 起動 ----------
+renderRoast();
+if (running()) keepAwake(true);
+</script>
+</body>
+</html>
